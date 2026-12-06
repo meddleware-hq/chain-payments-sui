@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.4 — 2026-12-06 (tooling; no package change)
+
+- CI and the documentation move to Sui CLI 1.85.2 (`config/toolchain.env` in the workspace is the one source), and CI also builds against the mainnet framework (`--build-env mainnet`). `Move.lock` gains the mainnet framework pins. The package on testnet is unchanged; 47 tests, coverage 100%.
+
 ## 0.0.3 — 2026-11-27 (documentation, tooling and tests; no package change)
 
 - The package on testnet (`0x610cf31f…6af2`, UpgradeCap burned) is unchanged and is still the release: this source builds to the same bytecode as the commit it was published from (`sui move build`, module hash `2bd7ba14f3bdb803` at both, `sui` 1.81.0, checked 2026-11-27), so no new package was published. A source change would be a fresh package.
