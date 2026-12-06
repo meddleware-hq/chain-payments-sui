@@ -24,7 +24,8 @@
 #   SUI_MIN_PER_UNIT     default unset        (MIST per unit; set it to accept SUI)
 #   USDC_TYPE            default unset        (the network's native USDC coin type, from Circle's documentation)
 #   USDC_MIN_PER_UNIT    default unset        (smallest USDC unit per unit; set it with USDC_TYPE to accept USDC)
-#   GAS_BUDGET           default 100000000
+#   GAS_BUDGET           default 100000000 (the follow-up transactions)
+#   PUBLISH_GAS_BUDGET   default 3000000000 (the publish: about 1 SUI of gas on Sui 1.85)
 #
 # Env for publishing:
 #   PLATFORM_TREASURY    where the platform fee (0.2 % of each payment by default) goes; default the publisher. Mainnet
@@ -43,6 +44,8 @@ cd "$(dirname "$0")/.."
 net="${1:?usage: publish.sh localnet|testnet|mainnet [--create-merchant]}"
 mode="${2:-publish}"
 GAS_BUDGET="${GAS_BUDGET:-100000000}"
+# The publish itself costs about 1 SUI on Sui 1.85 (computation charge for a package publish), so its ceiling is higher.
+PUBLISH_GAS_BUDGET="${PUBLISH_GAS_BUDGET:-3000000000}"
 command -v jq > /dev/null || { echo "jq is required" >&2; exit 2; }
 
 active_env="$(sui client active-env 2>/dev/null)"
@@ -149,7 +152,7 @@ if [[ "$mode" == publish ]]; then
     publish=(sui client publish)
   fi
   errs="$(mktemp)"
-  out="$("${publish[@]}" --gas-budget "$GAS_BUDGET" --json 2> "$errs")" || true
+  out="$("${publish[@]}" --gas-budget "$PUBLISH_GAS_BUDGET" --json 2> "$errs")" || true
   if ! succeeded "$out"; then
     echo "publish failed: $(jq -c '.effects.status // .' <<< "$out" 2> /dev/null | head -c 400)" >&2
     grep -v '^\(INCLUDING DEPENDENCY\|BUILDING\)' "$errs" | head -20 >&2

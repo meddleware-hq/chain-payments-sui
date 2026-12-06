@@ -2,7 +2,7 @@
 
 ## 0.0.4 — 2026-12-06 (tooling; no package change)
 
-- CI and the documentation move to Sui CLI 1.85.2 (`config/toolchain.env` in the workspace is the one source), and CI also builds against the mainnet framework (`--build-env mainnet`). `Move.lock` gains the mainnet framework pins. The package on testnet is unchanged; 47 tests, coverage 100%.
+- CI and the documentation move to Sui CLI 1.85.2 (`config/toolchain.env` in the workspace is the one source), and CI also builds against the mainnet framework (`--build-env mainnet`). `Move.lock` gains the mainnet framework pins. `scripts/publish.sh` publishes with `PUBLISH_GAS_BUDGET` (default 3 SUI: a package publish costs about 1 SUI of computation on Sui 1.85) and keeps `GAS_BUDGET` (0.1 SUI) for the follow-up transactions. The package on testnet is unchanged; 47 tests, coverage 100%.
 
 ## 0.0.3 — 2026-11-27 (documentation, tooling and tests; no package change)
 
