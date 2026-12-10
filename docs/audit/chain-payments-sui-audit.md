@@ -41,7 +41,7 @@ The repository has no tags and no npm package; no open Dependabot pull request.)
 **Severity ceiling:** High — `pay<T>` moves the payer's coin on every purchase and the quote signature is the only price
   authority, so a signature, coin-type or accounting flaw would misprice or misroute every payment of every merchant. Realised
   ceiling at this pass: **Medium** (F5, the unwatched recipient timelock, DEFERRED).
-**Status:** first-pass baseline
+**Status:** first-pass baseline; Part B documentation pass 2026-11-26; F2, F3, F5, F19 and B.3 re-verified 2026-12-06 at 0.0.4 (open: merchant #1's cap to the multisig, FU-0103; external audit, FU-0018)
 
 **Front matter (DOCS, RFC, IOP and PRIV lenses, added 2026-11-26):**
 
@@ -97,15 +97,15 @@ guarantees hold and are tested:
 - **F1:** `SECURITY.md` now carries the off-chain verifier contract and the missing sections.
 - **F16:** Dependabot was added.
 
-**Open, most important first:**
+**Closed since the first pass (re-verified 2026-12-06 at 0.0.4):** F3 (the zero-recipient refusal is in the fresh package), F5 (the merchant watch,
+FU-0122, with typed governance events) and F19 (negative vectors, FU-0128) are RESOLVED; F2 stays MITIGATED: the UpgradeCap is burned at publish
+(B.3 decided), the custody tooling exists and was rehearsed (FU-0120), and what remains is moving merchant #1's `MerchantCap` to the multisig with
+the mainnet publish (FU-0103).
 
-1. **F5 (Medium)** — the two-day recipient timelock protects only if someone notices a proposal. `MerchantUpdated` carries no
-   detail, and nothing watches it yet (FU-0122; OQ1 for a detailed event).
-2. **F2 (Low, mainnet-blocked)** — the UpgradeCap and merchant #1's `MerchantCap` are held by the publisher EOA. There is no
-   `CUSTODY.md` and no custody tooling (FU-0120, FU-0103; OQ3).
-3. **F19 (Low)** — the shared vectors have no negative cases (FU-0128).
+**Still open:** merchant #1's cap to the multisig (FU-0103) and the external audit (FU-0018; by the maintainer's decision of 2026-12-06, ADR-0009,
+the package's review gate coincides with the publish and is not required while the package is immutable and the amount at risk is bounded).
 
-**Dispositions (20 findings, as of 2026-11-26):** RESOLVED 7 (adds F20) · MITIGATED 1 · ADJUDICATED 3 · DEFERRED 3 · Positive 6.
+**Dispositions (20 findings, as of 2026-12-06):** RESOLVED 9 (F1, F3, F5, F9, F13, F14, F16, F19, F20) · MITIGATED 2 (F2, F6) · ADJUDICATED 3 (F4, F17, F18) · DEFERRED 0 · Positive 6 (F7, F8, F10, F11, F12, F15).
 **Counts by severity:** Medium 1 · Low 9 · Info 3 · Positive 6.
 
 **Posture:** a small, carefully bounded contract. The trust boundary with the service is explicit and tested byte for byte.
@@ -118,7 +118,7 @@ The residual work is governance custody and monitoring, not contract logic.
 | Anyone (permissionless) | nothing | `create_merchant`, `pay<T>` with a valid quote (for any subscription reference: gifts), `prune_nonces` of expired nonces, every read | quote signature (8), expiry (2, 3), nonce (4), coin type (5), minimum (6), units (7, 18), identifier bounds (13), version (0), pause (1) |
 | Merchant quote key (the service's ed25519 seed) | signs quotes | sell any accepted coin at any amount ≥ `min_per_unit × units`, for ≤ `max_units`, extending a reference by ≤ `max_ahead_ms` | the on-chain minimums and limits; rotation by `set_quote_key`; pause |
 | `MerchantCap` holder | `MerchantCap { merchant_id }` | set key, accepted coins and minimums, limits, pause; propose, cancel and confirm a new recipient | `cap.merchant_id == id(merchant)` (11); version (0); **two-day recipient delay** (15); zero recipient refused (19, F3) |
-| Package publisher | `UpgradeCap` | replace the code of every merchant's payments | custody undecided (F2, OQ3); version gating means an upgrade must also `migrate` (F4) |
+| Package publisher | the UpgradeCap, until it is burned | (testnet) nothing: the cap is burned, the package immutable | burned at publish (OQ3 (b), B.3); no upgrade, so no `migrate` (F4) |
 | Off-chain verifier (chain-payments-service) | reads `Paid` by digest | credits a checkout session | its own binding tuple (B.5); full type match by original id |
 | Operator running `publish.sh` | local keystore + active env | publish, create a merchant, accept coins | OPS preflight (below) |
 
@@ -130,8 +130,8 @@ over it.
 
 | Object / type | Minted / created by | Holder / custodian | Authority it confers | Compromise / misuse impact | Immutability / rotation plan |
 | --- | --- | --- | --- | --- | --- |
-| `UpgradeCap` `0x3f6ec244…eea1` (testnet) | publish | publisher EOA `0xa991…864a` (read 2026-11-17) | replace package code | arbitrary payment logic for every merchant (e.g. pay without a quote) | undecided (OQ3); pre-mainnet blocking (F2, FU-0120) |
-| `MerchantCap` (per merchant; `store`, transferable) | `create_merchant` (returned to the caller) | merchant #1: `0xa991…864a` (testnet) | key, coins, minimums, limits, pause, recipient (delayed) | rotate the key to its own and set the minimum to 1: give the product away; propose itself as recipient and, if unnoticed for two days, take every later payment | mainnet: the entity's multisig (FU-0103); alerting on proposals (F5, FU-0122) |
+| `UpgradeCap` (testnet: `0xfd6ffc29…66bd` of the current package; the first package's was `0x3f6ec244…eea1`) | publish | **burned at publish** (`deployments.json` `immutable: true`); mainnet: burned as part of the publish | replace package code (none once burned) | none once burned | decided: burn at publish (B.3, OQ3 (b)) |
+| `MerchantCap` (per merchant; `store`, transferable) | `create_merchant` (returned to the caller) | merchant #1: `0xa991…864a` (testnet) | key, coins, minimums, limits, pause, recipient (delayed) | rotate the key to its own and set the minimum to 1: give the product away; propose itself as recipient and, if unnoticed for two days, take every later payment | mainnet: the entity's multisig (FU-0103); proposals are watched and stop quoting (F5, FU-0122) |
 | `Merchant` (shared, `key` only) | `create_merchant` | shared | read by every `pay` | — (mutable only through its cap and by `pay`/`prune_nonces`) | version field for gating (F4) |
 | `Clock` `0x6` (external) | system | shared, immutable reference | expiry and the recipient delay | none | n/a |
 
@@ -152,10 +152,12 @@ No `Publisher`, no `Display`, no platform-wide admin object: the package has no 
 
 | Script / job | Signs? | Objects touched | Irreversible? | Dry-run default | Confirmation | Network guard | Writes IDs to |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `scripts/publish.sh <net>` | yes | new package + UpgradeCap | effectively (new ids) | no (no irreversible custody step exists yet) | none; mainnet `MAINNET_CONFIRM=1` + `EXPECTED_SIGNER`; `REPLACE_PUBLISHED=1` over a record | active env + chain id + toolchain | `deployments.json` (`packageId`, `upgradeCap`, `publishDigest`, `publisher`, `publishedAt`); `Published.toml` (by the CLI) |
+| `scripts/publish.sh <net>` | yes | new package + UpgradeCap (burned: typed `BURN` on mainnet) | yes (a publish; the burn) | no | mainnet `MAINNET_CONFIRM=1` + `EXPECTED_SIGNER` and the typed `BURN`; `REPLACE_PUBLISHED=1` over a record | active env + chain id + toolchain | `deployments.json` (`packageId`, `upgradeCap`, `publishDigest`, `publisher`, `publishedAt`); `Published.toml` (by the CLI) |
 | `publish.sh <net> --create-merchant` | yes (1 + one per coin) | new `Merchant` + `MerchantCap`; `set_accepted<T>` | no | no | as above | as above | `deployments.json` `merchants[]` (recorded before the coin steps) |
+| `scripts/transfer-authority.sh` | yes | `PlatformAdminCap`, chosen `MerchantCap`s to a re-derived multisig | yes | **yes** (`DRY_RUN=1`) | typed `YES`; mainnet `MAINNET_CONFIRM=1` + `EXPECTED_SIGNER` | active env + chain id | `deployments.json` `custody`, `merchantCapOwner` |
+| `scripts/multisig-address.sh` | no | — | — | — | — | — | — |
 | `scripts/gen-test-vectors.py` | no (fixed TEST key) | — | — | — | — | — | `tests/vectors.{json,move}` |
-| `.github/workflows/move-ci.yml` | no | — | — | — | — | — | — |
+| `.github/workflows/move-ci.yml` (build, tests, vectors, `shellcheck` job) | no | — | — | — | — | — | — |
 
 ## Severity scale
 
@@ -209,7 +211,7 @@ Supported versions and Disclosure, and records that a minimum is never zero.
 
 ### F2 — Upgrade and merchant authority held by the publisher EOA; no custody record or tooling
 
-**Severity:** Low   **Disposition:** MITIGATED (2026-11-17: UpgradeCap burned at publish; CUSTODY.md and `transfer-authority.sh` written and rehearsed on testnet; the mainnet hand-over is FU-0103)
+**Severity:** Low   **Disposition:** MITIGATED (2026-11-17: UpgradeCap burned at publish; CUSTODY.md and `transfer-authority.sh` written and rehearsed on testnet; re-verified 2026-12-06; the mainnet hand-over of merchant #1's cap is FU-0103)
 **Where:** `deployments.json` (`publisher`, `upgradeCap`, `merchants[].merchantCap`); `scripts/publish.sh` header ("transfer
 it to the entity's multisig afterwards, CUSTODY.md").
 **Issue:** On testnet, the UpgradeCap `0x3f6ec244…` and merchant #1's `MerchantCap` `0xc57f292e…` are owned by
@@ -226,9 +228,25 @@ merchant #1 after the delay (the MerchantCap).
   re-read of the new owner) and, if the policy is a burn, `make-immutable.sh`, on access-gate-sui's pattern.
 - Tracked in FU-0120; the mainnet publish itself is FU-0103.
 
+**Resolved so far (FU-0120, closed; re-verified 2026-12-06 at 0.0.4):**
+
+- The policy is decided and built (OQ3 (b), ADR-0011 amendment, FU-0131): every release is a fresh package whose UpgradeCap is burned at publish.
+  `scripts/publish.sh` burns it as part of a mainnet publish (typed `BURN`) and offers `--burn-upgrade-cap` elsewhere (`publish.sh:7-12,104-108`).
+  The testnet package `0x610cf31f…6af2` is recorded as burned: `deployments.json` `immutable: true` with `burnDigest` `AXBAZtAH…kP`, and
+  `Published.toml` records the UpgradeCap id `0xfd6ffc29…66bd` that no longer exists (it is not read on-chain again here).
+- `CUSTODY.md` exists (the release lifecycle, who holds `PlatformAdminCap` and each `MerchantCap`). `scripts/transfer-authority.sh` defaults to a dry
+  run (`DRY_RUN=1`, `:29,96`), asks for a typed `YES` to execute, adds `MAINNET_CONFIRM=1` and `EXPECTED_SIGNER` on mainnet (`:56-58`), re-derives
+  the multisig from its keys and re-reads each object before and after. `scripts/multisig-address.sh` derives the address. `make-immutable.sh` was not
+  needed: the burn is in `publish.sh`.
+- Testnet custody is recorded in `deployments.json`: the multisig `0x9d909846…5151` holds the `PlatformAdminCap` (`custody.platformAdminCapOwner`) and
+  the throwaway test merchant's cap (`merchantCapOwner`).
+
+**Still open (BLOCKED on FU-0103):** merchant #1's `MerchantCap` has no `merchantCapOwner` in `deployments.json`: it is still with the publisher key
+`0xa991…864a`, and on mainnet it goes to the entity's multisig with the publish. That needs the maintainer's key and the revenue-readiness gate.
+
 ### F3 — The zero address was accepted as a recipient
 
-**Severity:** Low   **Disposition:** RESOLVED (in source; ships with the next upgrade, FU-0121)
+**Severity:** Low   **Disposition:** RESOLVED (in the fresh package of 2026-11-17: FU-0121 superseded, FU-0131; re-verified 2026-12-06)
 **Where:** `sources/chain_payments.move::create_merchant` (`:146`) and `::propose_recipient` (`:386`).
 **Issue:** `create_merchant(@0x0, …)` and `propose_recipient(…, @0x0, …)` were accepted. Every later payment would then go
 to an address with no key.
@@ -243,9 +261,17 @@ merchant's mistake costs them.
 - Both testnet merchants have a non-zero recipient (read on-chain), so the deployed v1 code is not exposed today.
 - This follows access-gate-sui's OQ12 decision.
 
+**Shipped (2026-12-06 update; replaces the earlier "ships with the next upgrade"):** no package is ever upgraded (OQ3 (b)), so FU-0121 was superseded:
+the refusal ships in the fresh package published 2026-11-17 with its UpgradeCap burned (FU-0131; `CHANGELOG.md` 0.0.2 lists it with the other changes of
+that package, and 0.0.3 records that the source builds to the published bytecode, module hash `2bd7ba14f3bdb803`). Evidence now:
+`sources/chain_payments.move:299` (`create_merchant`) and `:573` (`propose_recipient`) `assert!(recipient != @0x0, EBadRecipient)`; tests
+`a_merchant_cannot_pay_the_zero_address` and `the_zero_address_cannot_be_proposed` (`tests/chain_payments_tests.move:338,347`) pass in
+`sui move test --build-env testnet --coverage` on sui 1.85.2: 47 passed, 0 failed, module coverage 100.00 % (2026-12-06). The on-chain package's
+bytecode was not re-read here, and the old testnet package `0x5f67…bc14` (no guard) is superseded and unused.
+
 ### F4 — Version gating without a `migrate`
 
-**Severity:** Info   **Disposition:** ADJUDICATED (the first upgrade that bumps `VERSION` must add it; FU-0121)
+**Severity:** Info   **Disposition:** ADJUDICATED (moot since 2026-11-17: no package is ever upgraded, so no upgrade will bump `VERSION`; FU-0121 superseded)
 **Where:** `VERSION` (`:43`); `pay` (`:212`) and `check_cap` (`:328`) require `merchant.version == VERSION`.
 **Issue:** The comment says the version is "bumped with a `migrate` at a behaviour-changing upgrade", but no `migrate`
 exists yet.
@@ -258,7 +284,7 @@ is tested on a v1 merchant. That upgrade is recorded in FU-0121.
 
 ### F5 — The recipient timelock protects only if a proposal is noticed, and nothing watches
 
-**Severity:** Medium   **Disposition:** DEFERRED (FU-0122, the watcher; OQ1 decided: typed events, in source)
+**Severity:** Medium   **Disposition:** RESOLVED (FU-0122, closed: the watcher; OQ1: typed events; re-verified 2026-12-06)
 **Where:** `propose_recipient` (`:384`) emits `MerchantUpdated { what: b"recipient_proposed" }`, which carries no address.
 Neither the service nor the alert rules (`k8s/…/vmalert/rules/alerts.yaml`, group `chain-payments`) read the merchant
 object.
@@ -275,6 +301,19 @@ payment is still exactly the quoted amount, but it goes to the thief.
 - A `RecipientProposed { merchant_id, recipient, effective_ms }` event (and `QuoteKeyChanged`) would make indexers see the
   address. It is a new public struct, so it is an interface addition shipped by an upgrade: OQ1.
 - Tracked in FU-0122.
+
+**Resolved (FU-0122 done 2026-11-17, chain-payments-service 0.0.2; re-verified 2026-12-06 at service 0.0.7):**
+
+- Typed governance events with old and new values (`RecipientProposed`, `RecipientProposalCancelled`, `RecipientChanged`, `QuoteKeyChanged`,
+  `AcceptedChanged`, `PausedChanged`, `LimitsChanged`) replace `MerchantUpdated` (`sources/chain_payments.move:183-233`; `CHANGELOG.md` 0.0.2).
+- The service's worker reads every registry merchant object each minute (`worker::watch_merchants`,
+  `chain-payments-service/crates/service/src/worker.rs:157-199`, every `SLOW_DUTY_EVERY` = 60 s) through all configured nodes (they must agree) into
+  `cp.merchant_watch` (migration `0004_reconcile_and_watch.sql`). A pending recipient, a recipient other than `methods.json`'s `recipient`, or a quote
+  key that is not the service's records `unexpected` or `foreign` and stops quoting for that merchant (`Store::merchant_hold`, used at `app.rs:115`; test
+  `crates/service/tests/api.rs:211` `a_merchant_changed_on_chain_gets_no_quotes`); an unreadable merchant counts as unexpected.
+- The vmalert group `chain-payments-merchants` (`k8s/clusters/meddleware-org/monitoring/vmalert/rules/alerts.yaml:325-345`) raises the critical
+  `ChainPaymentsMerchantChanged` at once and `ChainPaymentsMerchantWatchStale` after 15 minutes without a read; the rules have unit tests
+  (`vmalert/tests/alerts_test.yaml:395-398`). Whether the rules are loaded on the node was not queried.
 
 ### F6 — A leaked quote key is bounded only by the merchant's minimum, which the package lets be zero
 
@@ -443,7 +482,7 @@ nonce rebate is a few MIST per nonce. See B.4 for each.
 
 ### F19 — The shared vectors have no negative cases
 
-**Severity:** Low   **Disposition:** DEFERRED (FU-0128)
+**Severity:** Low   **Disposition:** RESOLVED (FU-0128, closed; re-verified 2026-12-06)
 **Where:** `scripts/gen-test-vectors.py`; the service's `fixtures/quote-vectors.json` is a copy.
 **Issue:** The four vectors are all valid quotes (SC lens: "shared golden vectors include negative cases"). The Move tests
 cover a changed amount and reference locally. A wrong merchant, wrong coin type, wrong expiry, wrong nonce or truncated
@@ -451,6 +490,12 @@ signature are not shared vectors that both sides consume. The service's copy als
 **Remediation / evidence:** Add `negative` entries to the generator: each a valid signature over one field, presented with
 another value. Assert them in `pay` (expect `EBadSignature`) and in the service (message differs). Make the service's CI
 compare its fixture with this repo's file at the pinned commit. Tracked in FU-0128.
+
+**Resolved (FU-0128):** `tests/vectors.json` has a `negative` object of ten vectors (the basic quote's signature with one field changed, and a
+truncated signature); the generator emits them, and `every_negative_vector_fails_verification` (`tests/chain_payments_tests.move:763`) checks them all
+(it passes in the run above). The service consumes the same ten (`crates/core/src/quote.rs:204-212`) and its CI compares its copy with this file at a
+pinned commit (`chain-payments-service/.github/workflows/rust-ci.yml:41-48`); this repo's CI compares the other direction against the service's `main`
+(`.github/workflows/move-ci.yml:54-59`). The two files are byte-identical (`cmp`, 2026-12-06). The CI steps themselves were not run here.
 
 ### Part B documentation pass (2026-11-26)
 
@@ -483,15 +528,15 @@ declaration is documented. The module's compiled code is unchanged, so nothing n
 | I3 | Capability binding on every privileged path (`set_accepted`, `remove_accepted`, `set_quote_key`, `set_paused`, `set_limits`, `propose/cancel/confirm_recipient`) | `check_cap` | `another_merchants_cap_has_no_power`, `an_old_merchant_version_refuses_governance` | HOLDS |
 | I4 | Isolation: a quote for merchant A never pays at merchant B; a nonce is per merchant | merchant id in `quote_message`; `merchant.nonces` | `message_matches_the_vectors` (merchant id), F8 | HOLDS |
 | I5 | Arithmetic: no overflow in `min × units`, `units × period`, the ledger end; no underflow | `:229`, `:260-267` (u128) | `the_ledger_cannot_run_too_far_ahead`, `limits_have_a_hard_ceiling` | HOLDS |
-| I6 | Funds routing: payment = amount to the recipient + change to the sender; nothing stranded; recipient never `@0x0` | `:247-255`; `:146`, `:386` | `pays_exactly_and_returns_the_change`, `exact_payment_leaves_no_change_coin`, zero-recipient tests (F3) | HOLDS (source; testnet v1 has no zero-recipient guard, and no testnet merchant has a zero recipient) |
+| I6 | Funds routing: payment = amount to the recipient + change to the sender; nothing stranded; recipient never `@0x0` | `:247-255`; `:146`, `:386` | `pays_exactly_and_returns_the_change`, `exact_payment_leaves_no_change_coin`, zero-recipient tests (F3) | HOLDS (the guard is in the current package; the first, superseded package had none and no merchant had a zero recipient) |
 | I7 | A payment is exactly the signed quote: every field signed; the signature checked before any transfer | `:231-244` | `a_changed_amount_breaks_the_signature`, `a_changed_reference_breaks_the_signature` | HOLDS |
 | I8 | Byte layout: `quote_message` is bit-for-bit the service's signer | `quote_message` | `message_matches_the_vectors` (four vectors, F9) + the service's vector test | HOLDS |
 | I9 | Replay: a nonce pays once while live; a pruned nonce's quote has expired | `:215-224`, `:296` | F10 tests | HOLDS |
 | I10 | Coin type: only accepted `with_defining_ids` types, at or above their minimum | `:226-229` | `a_coin_type_not_accepted_is_refused`, `a_quote_below_the_minimum_is_refused_even_if_signed` | HOLDS |
 | I11 | Limits: `0 < units ≤ max_units ≤ 120`; ledger at most `max_ahead_ms ≤ 120 months` ahead | `:217-218`, `:266`, `check_limits` | `zero_units_are_refused`, `more_units_than_the_limit_are_refused`, `the_ledger_cannot_run_too_far_ahead`, `set_limits_checks_the_ceiling`, `zero_max_*` | HOLDS |
-| I12 | Recipient changes only after two days, by the cap | `confirm_recipient` `:400-407` | `a_new_recipient_waits_for_the_delay`, `a_new_recipient_cannot_be_confirmed_early` | HOLDS — effective only if watched (F5) |
+| I12 | Recipient changes only after two days, by the cap | `confirm_recipient` `:400-407` | `a_new_recipient_waits_for_the_delay`, `a_new_recipient_cannot_be_confirmed_early` | HOLDS — and watched (F5, resolved) |
 | I13 | Identifiers bounded (session, nonce non-empty, ≤ 64 bytes; reference ≤ 64) | `:219-223` | `an_empty_*`, `a_too_long_*` | HOLDS |
-| I14 | Version gating: only the current version's code pays or governs | `:212`, `:328` | `an_old_merchant_version_refuses_*` | HOLDS (no `migrate` yet, F4) |
+| I14 | Version gating: only the current version's code pays or governs | `:212`, `:328` | `an_old_merchant_version_refuses_*` | HOLDS (no `migrate`, and none needed: no upgrades, F4) |
 | I15 | Side-effect-freedom (dry-run policy) | — | — | N/A (no Seal policy or dry-run function) |
 | I16 | Abort codes unique within the module; map published | `:59-79` | B.5 map | HOLDS |
 | I17 | Event ordering: `Paid` after the effects it reports | `:275` | `pays_exactly_and_returns_the_change` (state), F15 | HOLDS (code-only for the event fields; the service's recorded-transaction test reads them) |
@@ -512,7 +557,7 @@ declaration is documented. The module's compiled code is unchanged, so nothing n
 
 | Format | Exact layout | On-chain decoder | Off-chain encoder | Conformance vector |
 | --- | --- | --- | --- | --- |
-| Quote message | `"chain-payments:quote:v1"` ‖ ID(32) ‖ BCS vec(session) ‖ BCS ascii(coin type, `with_defining_ids`, no `0x`) ‖ u64 LE amount ‖ u64 units ‖ u64 period_ms ‖ BCS vec(reference) ‖ u64 expires_ms ‖ BCS vec(nonce) | `quote_message` + `ed25519_verify` in `pay` | `chain-payments-service/crates/core/src/quote.rs::QuoteFields::message` | `tests/vectors.json` = service `fixtures/quote-vectors.json` (`cmp` identical 2026-11-17); asserted by `message_matches_the_vectors` (4 messages) and the four `pay` tests using the signatures; the service asserts 4 messages + 4 signatures; negatives missing (F19) |
+| Quote message | `"chain-payments:quote:v1"` ‖ ID(32) ‖ BCS vec(session) ‖ BCS ascii(coin type, `with_defining_ids`, no `0x`) ‖ u64 LE amount ‖ u64 units ‖ u64 period_ms ‖ BCS vec(reference) ‖ u64 expires_ms ‖ BCS vec(nonce) | `quote_message` + `ed25519_verify` in `pay` | `chain-payments-service/crates/core/src/quote.rs::QuoteFields::message` | `tests/vectors.json` = service `fixtures/quote-vectors.json` (`cmp` identical 2026-11-17); asserted by `message_matches_the_vectors` (4 messages) and the four `pay` tests using the signatures; the service asserts 4 messages + 4 signatures; ten negative vectors asserted on both sides (F19, resolved) |
 | `Paid` event | `{merchant_id, session, payer, coin_type, amount, units, subscription_ref, paid_until_ms, nonce}` | — (emitted) | read by `chain-payments-service/crates/chain-sui::check_response` | the service's recorded testnet transaction `fixtures/sui-paid-transaction.bin` (`7AkSLeZf…UGYR`) |
 | `pay<T>` arguments | `(merchant, session, amount, units, period_ms, subscription_ref, expires_ms, nonce, signature, Coin<T>, &Clock)` | `pay` | `chain-payments-client/src/sui.ts`; the service's `e2e-testnet.sh` | the client's argument-by-argument test (its audit F3) |
 
@@ -520,7 +565,7 @@ declaration is documented. The module's compiled code is unchanged, so nothing n
 
 | Authority / secret | Where held | Custody | Gates | Rotation |
 | --- | --- | --- | --- | --- |
-| Deploy key `0xa991…864a` | operator keystore | single EOA | publish, merchant creation, every cap today | moves to multisig custody before mainnet (F2) |
+| Deploy key `0xa991…864a` | operator keystore | single EOA | publish, merchant creation; merchant #1's `MerchantCap` until FU-0103 | the `PlatformAdminCap` and the test merchant's cap are already with the multisig `0x9d909846…5151`; merchant #1's cap moves with the mainnet publish (F2, FU-0103) |
 | TEST quote key (seed `0x01`×32) | public, in the generator | none (public by design) | the throwaway merchant only (F17) | never used for a real merchant |
 | Merchant #1's quote key | the service's Secret (`chain-payments-keys`, SOPS) | node | quotes | `set_quote_key` with the cap (the service's runbook) |
 
@@ -536,18 +581,26 @@ declaration is documented. The module's compiled code is unchanged, so nothing n
 | Automated dependency updates | yes (F16) | `.github/dependabot.yml` |
 | Secrets never echoed | yes | the script prints ids and digests only |
 | Real funds are manual | yes | no workflow signs |
+| Shellcheck of the scripts | yes | `move-ci.yml:77-84` (`shellcheck -x -P SCRIPTDIR scripts/*.sh`) |
 | Test-only modes | yes | `#[test_only]` helpers (`merchant_id_of`, `set_version_for_testing`, `destroy_cap_for_testing`) are absent from the published bytecode |
 
 ### B.3 `UpgradeCap` custody & immutability policy
 
-| Network | Package ID | `UpgradeCap` ID | Status | Intended policy | Tooling |
-| --- | --- | --- | --- | --- | --- |
-| testnet | `0x5f67109c…bc14` | `0x3f6ec244…eea1` | held by the publisher EOA (read 2026-11-17) | **undecided** (OQ3): `VERSION` and the planned on-chain oracle path (FU-0105) imply upgrades | none (FU-0120) |
-| mainnet | — | — | unpublished | decide before publish (OQ3) | FU-0120 before FU-0103 |
+**Decided (OQ3 (b), 2026-11-17; ADR-0011 amendment; ADR-0009 accepted 2026-12-06, D165):** every release is a fresh package whose UpgradeCap is burned
+at publish (`0x2::package::make_immutable`); no package is ever upgraded. `publish.sh` burns it as part of a mainnet publish (typed `BURN`); elsewhere
+`--burn-upgrade-cap` rehearses it. Because the cap is burned at the publish, the package's review gate coincides with the publish: by the maintainer's
+decision of 2026-12-06 (ADR-0009 accepted with one line: `chain_payments` burns its UpgradeCap at publish, so its review gate, G1 and G2, coincides with the
+publish and an external review is not required before it while the package is immutable and the amount at risk is bounded), an external review is not a
+precondition of the mainnet publish while those two conditions hold.
 
-Integrators pin the package id through the service's `methods.json`. The client takes it from the service (client audit
-F4). One id feeds both the call target and the event type, so the first upgrade must split them: published-at for calls,
-original-id for `Paid` (FU-0123).
+| Network | Package ID | `UpgradeCap` | Status | Policy | Tooling |
+| --- | --- | --- | --- | --- | --- |
+| testnet (current) | `0x610cf31f…6af2` | `0xfd6ffc29…66bd` | **burned** (`deployments.json` `immutable: true`, `burnDigest` `AXBAZtAH…kP`; `Published.toml` records the id; not re-read on-chain 2026-12-06) | burn at publish: executed | `publish.sh`, `CUSTODY.md` (FU-0120) |
+| testnet (superseded 2026-11-17) | `0x5f67109c…bc14` | `0x3f6ec244…eea1` | superseded, unused; its cap was held by the publisher EOA | — | — |
+| mainnet | — | — | unpublished | burn at publish; execution rides on the mainnet publish (FU-0103) | `publish.sh` (typed `BURN`) |
+
+Integrators pin the package id through the service's `methods.json` and the client's `SUI_PACKAGES` (built in, no option: client audit F4, FU-0123). With a
+fresh immutable package, the call target and the event type's id are always the same id, so no published-at / original-id split is needed (service audit F29).
 
 ### B.4 Permissionless & griefing surfaces
 
@@ -580,7 +633,7 @@ original-id for `Paid` (FU-0123).
 | --- | --- | --- | --- | --- |
 | `Paid` | `pay` | merchant_id, session, nonce, coin_type, amount, units, subscription_ref (all MUST); payer, paid_until_ms (informational) | after transfers and ledger update | chain-payments-service (settlement) |
 | `MerchantCreated` | `create_merchant` | merchant_id, recipient | before the share | indexers |
-| `MerchantUpdated` | every setter | merchant_id, `what` (no value: F5) | after the change | none yet (FU-0122) |
+| `RecipientProposed`, `RecipientProposalCancelled`, `RecipientChanged`, `QuoteKeyChanged`, `AcceptedChanged`, `PausedChanged`, `LimitsChanged` | the governance setters | merchant_id and the old and new values (F5, OQ1; they replace `MerchantUpdated`) | after the change | chain-payments-service merchant watch (FU-0122) |
 
 **Abort-code map (`chain_payments`):**
 
@@ -605,7 +658,7 @@ original-id for `Paid` (FU-0123).
 | 16 | `EBadLimits` | a limit is zero or above the hard maximum |
 | 17 | `ENotExpired` | pruning a live nonce |
 | 18 | `EZeroUnits` | zero units |
-| 19 | `EBadRecipient` | the zero address as recipient (source; next upgrade, F3) |
+| 19 | `EBadRecipient` | the zero address as a recipient or treasury (in the fresh package, F3) |
 
 No other module, so no cross-module code reuse.
 
@@ -613,15 +666,16 @@ No other module, so no cross-module code reuse.
 
 | Location | Network | Value | original-id / published-at | Matches latest (evidence) |
 | --- | --- | --- | --- | --- |
-| `Published.toml` | testnet | `0x5f67…bc14` | both (version 1) | Y (GraphQL: `Immutable` package v1) |
-| `deployments.json` | testnet | `0x5f67…bc14`; merchants `0x29d6…63f8`, `0x30b6…dae8` | both | Y |
-| `post-bootstrap/chain-payments/overlays/default/files/methods.json` (workspace) | testnet | `packageId 0x5f67…bc14`, `merchantObject 0x29d6…63f8` (both methods) | one field for both uses (FU-0123) | Y |
-| `chain-payments-service/crates/chain-sui` test, `scripts/e2e-testnet.sh` | testnet | `0x5f67…bc14`, TEST merchant `0x30b6…dae8` | both | Y (test-only merchant, F17) |
+| `Published.toml` | testnet | `0x610cf31f…6af2` | both (version 1; fresh package, UpgradeCap burned) | Y (committed record, read 2026-12-06; the first package `0x5f67…bc14` is superseded) |
+| `deployments.json` | testnet | `0x610cf31f…6af2`; merchants `0x1015d740…d814` (Link in Bio), `0xd92a3ce2…d5e5` (test) | both | Y (same) |
+| `post-bootstrap/chain-payments/overlays/default/files/methods.json` (workspace) | testnet | `packageId 0x610cf31f…6af2`, `merchantObject 0x1015d740…d814` (both methods) | one field, moot after a fresh package (FU-0123) | Y (read 2026-12-06) |
+| `chain-payments-client/src/sui.ts:23` `SUI_PACKAGES.testnet` | testnet | `0x610cf31f…6af2` | built in | Y (read 2026-12-06) |
 
 ### B.OPS-1 Runbook linkage
 
-The README's *Scripts* section links both `publish.sh` modes with their guards and recovery (F14). There is no dry run:
-neither mode is a custody step. The custody scripts that will need a dry run are FU-0120.
+The README's *Scripts* section links both `publish.sh` modes with their guards and recovery (F14). Neither mode of
+`publish.sh` has a dry run (a publish is not undoable, and the burn asks for a typed `BURN`). The custody script has one: `transfer-authority.sh` defaults to
+`DRY_RUN=1` and `CUSTODY.md` is its runbook (FU-0120).
 
 ### B.DOCS-1 Ledger state
 
@@ -679,7 +733,7 @@ Recorded 2026-11-26.
 | Happy path | covered: pay with change, exact pay, gift extension, one-off, prune, governance round trip, recipient delay |
 | Error paths | every abort code 0–19 has an `expected_failure` test (0: two, governance and pay; 13: four; 16: four; 19: two) |
 | Boundaries | zero units, `max_units` + 1, the 10-minute bound, the ledger ceiling, 64-byte identifiers, zero limits; u64 maxima are not tested directly, but every product is u128 (F7) |
-| Security-relevant | changed amount and reference break the signature; foreign coin refused; below-minimum refused even if signed; wrong cap; old version; four shared vectors (F9); negatives not shared (F19) |
+| Security-relevant | changed amount and reference break the signature; foreign coin refused; below-minimum refused even if signed; wrong cap; old version; four shared vectors (F9); ten shared negative vectors (F19) |
 
 ### C.2 Hermetic vs live
 
@@ -687,7 +741,7 @@ Recorded 2026-11-26.
 | --- | --- | --- | --- |
 | Signature verification against the service's real signer | yes (shared vectors) | — | F9 |
 | A real `pay` on testnet with the service's verification | no | testnet: `chain-payments-service/scripts/e2e-testnet.sh` (2026-11-16, tx `7AkSLeZf…UGYR`); client-built tx `AkJZej7B…LZw` (client CHANGELOG) | — |
-| Custody transfers / burn | no tooling yet | testnet rehearsal before mainnet | FU-0120 |
+| Custody transfers / burn | no (needs a chain) | rehearsed on testnet and localnet (FU-0120, FU-0131); mainnet runs with the publish | FU-0103 |
 | `publish.sh` against localnet | no (no localnet run recorded this pass) | localnet `sui start` run before the next publish | recorded as a suggestion |
 
 ## Section D — Deployment-readiness gates
@@ -697,24 +751,24 @@ Recorded 2026-11-26.
 - [x] `sui move build --lint --warnings-are-errors` clean; `sui move test` green (39/39) — `.github/workflows/move-ci.yml`
 - [x] every abort code tested; no unchecked u64 products; all caps bound to their objects (F7, I3)
 - [x] `SECURITY.md` present and consistent with the audit (F1)
-- [ ] shellcheck green locally — not installed in the review sandbox; CI runs it (no finding: CI is the gate)
+- [x] shellcheck green — the CI job `shellcheck` (`move-ci.yml:77-84`) is the gate; not installed in the review sandbox, so not run locally (2026-12-06)
 
 ### pre-testnet
 
 - [x] published; package id recorded consistently (`Published.toml`, `deployments.json`, the service's `methods.json`; B.SC-1)
 - [x] no git dependencies; lockfile committed
 - [x] integration exercised against real testnet objects (2026-11-16 live payment); quote-vector conformance green on both sides
-- [ ] custody tooling with dry-run default and explicit confirmation — none yet (F2, FU-0120)
-- [ ] the zero-recipient refusal deployed by an upgrade (F3, FU-0121)
+- [x] custody tooling with dry-run default and explicit confirmation (F2, FU-0120) — `transfer-authority.sh` (`DRY_RUN=1`, typed `YES`), `multisig-address.sh`, `CUSTODY.md`; verified 2026-12-06
+- [x] the zero-recipient refusal deployed (F3, FU-0121 superseded, FU-0131) — in the fresh package of 2026-11-17 (`chain_payments.move:299,573`, tests pass on sui 1.85.2); verified 2026-12-06, bytecode not re-read on-chain
 
 ### pre-mainnet
 
-- [ ] B.3 policy decided and executed (UpgradeCap burned or held by a multisig) — blocking (F2, OQ3, FU-0120)
-- [ ] merchant #1's `MerchantCap` with the entity's multisig, recipient the entity's address (FU-0103)
-- [ ] recipient-proposal monitoring live (F5, FU-0122)
+- [ ] B.3 policy decided and executed (UpgradeCap burned or held by a multisig) — decided (burn at publish, OQ3 (b)) and executed on testnet (`immutable: true`); the mainnet burn is part of the mainnet publish, so it rides on FU-0103
+- [ ] merchant #1's `MerchantCap` with the entity's multisig, recipient the entity's address (FU-0103) — BLOCKED: needs the maintainer's key and the mainnet publish; `deployments.json` has no `merchantCapOwner` for merchant #1
+- [x] recipient-proposal monitoring live (F5, FU-0122) — `worker::watch_merchants`, `cp.merchant_watch`, `ChainPaymentsMerchantChanged`; verified in code 2026-12-06 (the node's loaded rules not queried)
 - [x] full Section A coverage (no GAP); abort-code map published (B.5)
-- [ ] negative shared vectors (F19, FU-0128)
-- [ ] external audit
+- [x] negative shared vectors (F19, FU-0128) — ten, asserted by `every_negative_vector_fails_verification` and the service; verified 2026-12-06
+- [ ] external audit — BLOCKED: needs an auditor and funding (FU-0018). By the maintainer's decision of 2026-12-06 (ADR-0009 accepted, D165), the review gate of this package coincides with its publish (UpgradeCap burned at publish) and is not required while the package is immutable and the amount at risk is bounded
 
 ## Cross-project themes
 
@@ -724,18 +778,18 @@ Recorded 2026-11-26.
   - Dependabot covers Actions (F16).
   - No npm package: the docs sites do not consume this repository yet.
 - **Wire-format coupling & conformance vectors.** The quote message (B.1) is defined here, implemented by the service and
-  pinned by the shared vectors (identical files, both sides assert them). Negatives and a drift check: F19.
+  pinned by the shared vectors (identical files, both sides assert them, with ten negatives and a drift check in each CI: F19, resolved).
 - **On-chain-truth boundary.**
   - The price is off-chain: the service's agreed median. The chain enforces exactness, the signature and the minimum floor.
   - `paid_until` on-chain is the authoritative prepaid period for any reader. The merchant's own records follow webhooks.
 - **Deployment readiness.** Section D above.
 - **Chain-access layering & on-chain ID/ABI coupling.**
   - The domain client is `@meddleware/chain-payments-client`.
-  - Ids trace to `Published.toml` / `deployments.json` (B.SC-1). One id feeds both uses until the first upgrade
-    (FU-0123).
+  - Ids trace to `Published.toml` / `deployments.json` (B.SC-1). One id feeds both uses, and there is no upgrade, so no
+    split is needed (FU-0123, moot).
   - ABI coupling is pinned by the client's argument test.
-- **Versioning policy.** The next publication is an upgrade (version 2); the npm and Move version labels follow the
-  workspace's +1 patch rule.
+- **Versioning policy.** The next publication is a fresh package (no upgrades, OQ3 (b)); the repository's own version labels follow the
+  workspace's +1 patch rule (0.0.4 at 2026-12-06, no package change).
 
 ## Normative requirements (MUST / MUST NOT)
 
@@ -743,15 +797,16 @@ Recorded 2026-11-26.
 - MUST bind every capability to its merchant and check it on every privileged path — **holds** (I3).
 - MUST keep dry-run policy functions side-effect-free — **N/A** (none).
 - MUST keep the on-chain quote encoder bit-for-bit identical to the service's, with a shared conformance vector tested on
-  both sides — **holds** (F9); negative vectors before mainnet (F19).
+  both sides — **holds** (F9); the ten negative vectors are shared and asserted on both sides (F19).
 - MUST have a decided and, before mainnet, executed UpgradeCap policy, and target custody for every `MerchantCap` —
-  **does not hold yet** (F2, OQ3).
+  **holds in part**: the policy is decided (burn at publish) and executed on testnet, and the custody tooling exists (F2, OQ3, FU-0120); the mainnet burn and
+  merchant #1's cap to the multisig happen with the mainnet publish (FU-0103).
 - MUST pin git dependencies to commit SHAs and commit the lockfile — **holds** (no git dependencies).
 - MUST document what off-chain verifiers are responsible for — **holds** (F1, B.5).
-- MUST refuse a recipient that loses funds (the zero address) — **holds in source**, deployed at the next upgrade (F3).
-- MUST have a monitor on recipient proposals before mainnet, or the timelock is decorative — **does not hold** (F5).
+- MUST refuse a recipient that loses funds (the zero address) — **holds**, in the fresh package (F3).
+- MUST have a monitor on recipient proposals before mainnet, or the timelock is decorative — **holds** (F5: the service's merchant watch and the alert).
 - OPS-M1…M9: preflight with env, chain id and toolchain (holds, F13) · `set -euo pipefail`, shellcheck in CI (holds) ·
-  irreversible steps dry-run by default (n/a until custody scripts exist, FU-0120) · machine output with abort on missing
+  irreversible steps dry-run by default (holds for `transfer-authority.sh`; `publish.sh` asks for a typed `BURN` before the irreversible burn, FU-0120) · machine output with abort on missing
   ids (holds, F13) · ids and recovery commands printed (holds) · ids recorded (holds; published-at = original-id until an
   upgrade) · no mainnet keys in CI (holds) · no real-chain CI jobs (holds) · global CLI state untouched (holds).
 
@@ -815,7 +870,7 @@ fixed part. This was reviewed against the Move lens:
 - Clock agreement: quotes are dated by the service's clock and checked against the chain's `Clock`. A service clock more than
   two minutes behind makes quotes arrive expired; more than ten minutes ahead makes them `EQuoteTooLong`. Both fail closed.
 - Third-party liveness: Sui itself; the coin issuers (Circle can freeze USDC addresses, including a merchant's recipient).
-- Until F2 is executed, one key controls the code and merchant #1.
+- Until merchant #1's cap moves to the multisig (FU-0103), one key controls merchant #1; the code cannot be changed (the UpgradeCap is burned).
 
 ## Re-verification log
 
@@ -846,3 +901,11 @@ fixed part. This was reviewed against the Move lens:
 - [x] Re-verification log entry
 - [x] 2026-11-26: Template line cites DOCS, RFC, IOP and PRIV with their registry dates; their front-matter fields, Section B subsections and MUST rows added; F20 recorded in the findings and the log;
   the counts line (20 findings) and the deployment status current.
+
+- 2026-12-06 — Re-verification against chain-payments-sui 0.0.4 (`2f00f54`, CHANGELOG 0.0.4: tooling only, the package on testnet unchanged). Ran `sui move test --build-env testnet --coverage` (sui 1.85.2): 47 passed, 0 failed, then `sui move coverage summary`: module coverage 100.00 % (no file of the repository changed; `build/` and `traces/` are ignored). Read, not run: the scripts, CI workflows, `deployments.json`, `Published.toml`, the service's worker and CI, the vmalert rules. Nothing on-chain, on the node, GitHub or Cloudflare was queried:
+  - F2 stays MITIGATED, text updated: burn at publish decided (B.3 rewritten, OQ3 (b)) and executed on testnet (`deployments.json` `immutable`, `burnDigest`; `Published.toml` records the cap id); custody tooling verified (`transfer-authority.sh` `DRY_RUN=1` default and typed `YES`, `multisig-address.sh`, `CUSTODY.md`); `PlatformAdminCap` and the test merchant's cap are with the multisig; merchant #1's cap is not (FU-0103, BLOCKED);
+  - F3 RESOLVED, "ships with the next upgrade" replaced: the refusal is in the fresh package (FU-0121 superseded, FU-0131; `chain_payments.move:299,573`; the two tests pass); F4 ADJUDICATED as moot;
+  - F5 RESOLVED (FU-0122): typed events (`chain_payments.move:183-233`), the service's merchant watch (`worker.rs:157-199`, migration 0004, `api.rs:211` test) and the alert (`alerts.yaml:325-345`);
+  - F19 RESOLVED (FU-0128): ten negative vectors, `every_negative_vector_fails_verification`, the service's `quote.rs:204-212`, both repositories' vector-comparison CI steps; `cmp` of the two files identical;
+  - Section D: shellcheck job (`move-ci.yml:77-84`), custody tooling, zero-recipient, recipient monitoring and negative vectors ticked; B.3 mainnet execution (FU-0103), merchant #1's cap (FU-0103) and the external audit (FU-0018) left open, the last with the maintainer's decision of 2026-12-06 (ADR-0009 accepted, D165: `chain_payments` burns its UpgradeCap at publish, so its review gate coincides with the publish and is not required while the package is immutable and the amount at risk is bounded);
+  - the threat-model rows, B.1, B.2, B.5, B.SC-1 (now the fresh package's ids, read from the committed records, `methods.json` and `sui.ts`), B.OPS-1, C.1, C.2, the MUST rows and the dispositions line updated to match. Not re-read: the on-chain bytecode and object state, the 2026-11-17 environment table in Scope.
