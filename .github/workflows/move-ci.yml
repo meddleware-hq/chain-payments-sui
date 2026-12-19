@@ -55,7 +55,7 @@ jobs:
         # The service keeps a copy (fixtures/quote-vectors.json) and pins this repo's commit; a change here fails until
         # the service's copy is the same.
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/meddleware-org/chain-payments-service/main/fixtures/quote-vectors.json" -o /tmp/service-vectors.json
+          curl -fsSL "https://raw.githubusercontent.com/meddleware-hq/chain-payments-service/main/fixtures/quote-vectors.json" -o /tmp/service-vectors.json
           cmp /tmp/service-vectors.json tests/vectors.json
       # The Move linter is on and any warning fails the build.
       - name: Build (lints on, warnings are errors)
