@@ -6,17 +6,19 @@ remains to hold:
 
 | Object | Created by | Controls | Long-term holder |
 | --- | --- | --- | --- |
-| `PlatformAdminCap` | `init` | the platform fee's rate (never above 1 %) and its treasury | the entity's multisig, permanently |
-| `MerchantCap` (one per merchant) | `create_merchant` | that merchant's recipient (after a two-day delay), quote key, accepted coins and minimums, pause and limits | the merchant: for the platform's own merchants, the entity's multisig |
+| `PlatformAdminCap` | `init` | the platform fee's rate (never above 1 %) and its treasury | the capability holder, permanently |
+| `MerchantCap` (one per merchant) | `create_merchant` | that merchant's recipient (after a two-day delay), quote key, accepted coins and minimums, pause and limits | the merchant: for the platform's own merchants, the capability holder |
 
 A third-party merchant's cap belongs to that merchant and is outside this process.
+
+For the time being the capability holder is one Ledger account: one holder, no multisig (decided 2026-12-21, D201). The two-key multisig under "The multisig and signing" below is the fallback if the Ledger cannot sign, and a multisig with a second signer is a later, optional shape. The shape is stated once in the workspace's `docs/operations/KEY_CUSTODY.md` section 0. Nothing has been run on mainnet, and signing from the Ledger is unverified until the workspace's Ledger gate (`docs/operations/LEDGER_GATE.md`) has run.
 
 ## Release lifecycle
 
 1. **Publish** from the deploy key: `PLATFORM_TREASURY=0x… scripts/publish.sh <network>`. On mainnet this burns the
-   UpgradeCap (typed `BURN`) and requires the treasury to be the entity's.
+   UpgradeCap (typed `BURN`) and requires the treasury to be the entity's (the platform treasury address, a separate Ledger account from the capability holder).
 2. **Create the platform's merchants** (`--create-merchant`), with minimums per README "Choosing minimums".
-3. **Transfer** the PlatformAdminCap and the platform's MerchantCaps to the multisig:
+3. **Transfer** the PlatformAdminCap and the platform's MerchantCaps to the capability holder. `transfer-authority.sh` accepts only a multisig recipient (it requires `MULTISIG_PKS`, `MULTISIG_WEIGHTS` and `MULTISIG_THRESHOLD`), so for the single Ledger the hand-over is one `sui client ptb --transfer-objects` transaction signed by the deploy key. That path has no on-chain checks in the script: read each object before (exact type, this package, owned by the deploy key, a MerchantCap naming its merchant) and after (owner is the capability holder), and record the owners in `deployments.json` by hand. For the fallback multisig:
    ```bash
    MULTISIG_PKS="<pk…>" MULTISIG_WEIGHTS="<w…>" MULTISIG_THRESHOLD=<n> NETWORK=<network> MULTISIG_ADDRESS=0x… \
      DRY_RUN=0 bash scripts/transfer-authority.sh --merchant <merchant object id> …
@@ -30,8 +32,10 @@ Keep the platform's MerchantCap usable at short notice. The service's merchant w
 
 ## The multisig and signing
 
+The fallback shape, and the later shape if a second signer joins; not the launch shape (see above). For the single Ledger the four moves are: build the unsigned transaction, read it, have the Ledger sign it, execute it (workspace `docs/operations/MAINNET_PUBLISH.md`, "Signing as the capability holder").
+
 `scripts/multisig-address.sh` derives the address from its members' public keys (`sui keytool list`, field
-`publicBase64KeyWithFlag`). A 1-of-1 multisig of the maintainer's key works while there is one signer. The multisig pays
+`publicBase64KeyWithFlag`). A multisig whose keys all belong to one person adds no protection against theft; it is the fallback only. The multisig pays
 its own gas.
 
 1. Build unsigned: `sui client ptb --move-call <target> <args…> --sender @<multisig> --gas-budget 20000000 --serialize-unsigned-transaction > tx.b64`.
